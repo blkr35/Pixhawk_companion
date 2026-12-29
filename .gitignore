@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Builds
+node_modules/
+dist/
+
+# Système
+.DS_Store
