@@ -28,7 +28,7 @@
 |---|---|---|
 | `mediamtx` | `bluenviron/mediamtx:latest` | RTSP/RTMP/HLS server. The default configuration accepts publishing to any path (`live`, `live_overlay`). |
 | `camera-publisher` | `pixhawk-companion/camera-publisher` (Podman build) | Captures the UVC camera via V4L2 (`/dev/video0`), encodes H.264 (libx264) and publishes to MediaMTX over RTMP on path `live`. |
-| `overlay` | `pixhawk-companion/overlay` (Podman build) | Reads the `live` RTSP stream, reads Pixhawk MAVLink on the UART, draws the flight overlay with OpenCV (ALT top left, BAT % top right, AS bottom left, GS bottom right), re-encodes and republishes on `live_overlay`. |
+| `overlay` | `pixhawk-companion/overlay` (Podman build) | Reads the `live` RTSP stream, reads Pixhawk MAVLink on the UART, draws the flight overlay with OpenCV (ALT relative to takeoff top left, BAT % top right, flight mode top center, AS bottom left, GS bottom right, DISARMED message centered when not armed), re-encodes and republishes on `live_overlay`. |
 
 ## Technical choices
 
@@ -43,11 +43,12 @@
 
 The `overlay` pod opens the Pixhawk UART directly with `pymavlink` (ArduPilot dialect, compatible with common messages). Messages used:
 
-- `GLOBAL_POSITION_INT`: altitude in meters (`alt`, displayed top left as `ALT`) and vertical speed (`vz`, displayed bottom left as `AS`)
+- `HEARTBEAT`: flight mode (`custom_mode`, translated to a label with the `ARDUCOPTER_MODES` dictionary, displayed top center) and armed state (a `DISARMED` message is centered on screen while not armed)
+- `GLOBAL_POSITION_INT`: altitude relative to takeoff (`relative_alt`, displayed top left as `ALT`) and vertical speed (`vz`, displayed bottom left as `AS`)
 - `VFR_HUD`: ground speed in m/s, displayed bottom right as `GS`
 - `SYS_STATUS`: remaining battery percentage, displayed top right as `BAT` (`-- %` until the first `SYS_STATUS` is received)
 
-Note: `ALT` is the altitude from `GLOBAL_POSITION_INT` (MSL). To display altitude relative to takeoff instead, use `relative_alt` in `images/overlay/overlay.py`.
+Notes: `ALT` is relative to takeoff. The `DISARMED` message is shown by default until the first `HEARTBEAT` is received. For PX4, adapt `ARDUCOPTER_MODES` to the PX4 `custom_mode` numbering.
 
 ## Environment variables
 

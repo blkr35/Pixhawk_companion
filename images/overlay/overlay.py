@@ -17,11 +17,38 @@ FPS = int(os.getenv("FPS", "30"))
 BITRATE = os.getenv("BITRATE", "2000k")
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
-SCALE = 1.0
 THICKNESS = 2
 MARGIN = 12
 
+ARDUCOPTER_MODES = {
+    0: "STABILIZE",
+    1: "ACRO",
+    2: "ALT_HOLD",
+    3: "AUTO",
+    4: "GUIDED",
+    5: "LOITER",
+    6: "RTL",
+    7: "CIRCLE",
+    9: "LAND",
+    11: "DRIFT",
+    13: "SPORT",
+    14: "FLIP",
+    15: "AUTOTUNE",
+    16: "POSHOLD",
+    17: "BRAKE",
+    18: "THROW",
+    19: "GUIDED_NOGPS",
+    20: "SMART_RTL",
+    21: "FLOWHOLD",
+    22: "FOLLOW",
+    23: "ZIGZAG",
+    24: "SYSTEMID",
+    25: "AUTOROTATE",
+}
+
 state = {
+    "mode": "UNKNOWN",
+    "armed": False,
     "alt": 0.0,
     "vs": 0.0,
     "speed": 0.0,
@@ -42,8 +69,14 @@ def mavlink_loop():
                     continue
                 kind = msg.get_type()
                 with lock:
-                    if kind == "GLOBAL_POSITION_INT":
-                        state["alt"] = msg.alt / 1000.0
+                    if kind == "HEARTBEAT":
+                        armed_flag = mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
+                        state["armed"] = bool(msg.base_mode & armed_flag)
+                        state["mode"] = ARDUCOPTER_MODES.get(
+                            msg.custom_mode, str(msg.custom_mode)
+                        )
+                    elif kind == "GLOBAL_POSITION_INT":
+                        state["alt"] = msg.relative_alt / 1000.0
                         state["vs"] = msg.vz / 100.0
                     elif kind == "VFR_HUD":
                         state["speed"] = msg.groundspeed
@@ -66,18 +99,26 @@ def read_exact(stream, size):
     return b"".join(chunks)
 
 
-def draw_text(frame, text, x, y):
+def text_width(text, scale=1.0):
+    (width, _), _ = cv2.getTextSize(text, FONT, scale, THICKNESS)
+    return width
+
+
+def draw_text(frame, text, x, y, scale=1.0, color=(0, 255, 255)):
     cv2.putText(
-        frame, text, (x, y), FONT, SCALE, (0, 0, 0), THICKNESS + 3, cv2.LINE_AA
+        frame, text, (x, y), FONT, scale, (0, 0, 0), THICKNESS + 3, cv2.LINE_AA
     )
-    cv2.putText(
-        frame, text, (x, y), FONT, SCALE, (0, 255, 255), THICKNESS, cv2.LINE_AA
-    )
+    cv2.putText(frame, text, (x, y), FONT, scale, color, THICKNESS, cv2.LINE_AA)
 
 
 def draw_text_right(frame, text, right_x, y):
-    (text_width, _), _ = cv2.getTextSize(text, FONT, SCALE, THICKNESS)
-    draw_text(frame, text, right_x - text_width, y)
+    draw_text(frame, text, right_x - text_width(text), y)
+
+
+def draw_text_center(frame, text, center_x, y, scale=1.0, color=(0, 255, 255)):
+    draw_text(
+        frame, text, center_x - text_width(text, scale) // 2, y, scale, color
+    )
 
 
 def draw_overlay(frame, snapshot):
@@ -85,10 +126,16 @@ def draw_overlay(frame, snapshot):
     battery_text = f"{battery} %" if battery >= 0 else "-- %"
     draw_text(frame, f"ALT {snapshot['alt']:.1f} m", MARGIN, MARGIN + 30)
     draw_text_right(frame, f"BAT {battery_text}", WIDTH - MARGIN, MARGIN + 30)
+    draw_text_center(frame, snapshot["mode"], WIDTH // 2, MARGIN + 30)
     draw_text(frame, f"AS {snapshot['vs']:.1f} m/s", MARGIN, HEIGHT - MARGIN)
     draw_text_right(
         frame, f"GS {snapshot['speed']:.1f} m/s", WIDTH - MARGIN, HEIGHT - MARGIN
     )
+    if not snapshot["armed"]:
+        draw_text_center(
+            frame, "DISARMED", WIDTH // 2, HEIGHT // 2,
+            scale=2.0, color=(0, 0, 255),
+        )
 
 
 def video_loop():
