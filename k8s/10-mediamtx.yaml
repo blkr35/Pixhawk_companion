@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mediamtx
+  namespace: drone
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mediamtx
+  template:
+    metadata:
+      labels:
+        app: mediamtx
+    spec:
+      hostNetwork: true
+      containers:
+        - name: mediamtx
+          image: bluenviron/mediamtx:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 1935
+              name: rtmp
+            - containerPort: 8554
+              name: rtsp
+            - containerPort: 8888
+              name: hls

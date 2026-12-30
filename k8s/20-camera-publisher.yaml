@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: camera-publisher
+  namespace: drone
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: camera-publisher
+  template:
+    metadata:
+      labels:
+        app: camera-publisher
+    spec:
+      hostNetwork: true
+      containers:
+        - name: camera-publisher
+          image: pixhawk-companion/camera-publisher:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          env:
+            - name: CAMERA_DEVICE
+              value: __VIDEO_DEVICE__
+            - name: RTMP_URL
+              value: rtmp://127.0.0.1:1935/live
+            - name: WIDTH
+              value: "1280"
+            - name: HEIGHT
+              value: "720"
+            - name: FPS
+              value: "30"
+            - name: BITRATE
+              value: 2000k
+          volumeMounts:
+            - name: video
+              mountPath: __VIDEO_DEVICE__
+      volumes:
+        - name: video
+          hostPath:
+            path: __VIDEO_DEVICE__

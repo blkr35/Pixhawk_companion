@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: overlay
+  namespace: drone
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: overlay
+  template:
+    metadata:
+      labels:
+        app: overlay
+    spec:
+      hostNetwork: true
+      containers:
+        - name: overlay
+          image: pixhawk-companion/overlay:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          env:
+            - name: MAVLINK_DEVICE
+              value: __SERIAL_DEVICE__
+            - name: MAVLINK_BAUD
+              value: "57600"
+            - name: RTSP_URL
+              value: rtsp://127.0.0.1:8554/live
+            - name: RTMP_OUT
+              value: rtmp://127.0.0.1:1935/live_overlay
+            - name: WIDTH
+              value: "1280"
+            - name: HEIGHT
+              value: "720"
+            - name: FPS
+              value: "30"
+            - name: BITRATE
+              value: 2000k
+          volumeMounts:
+            - name: serial
+              mountPath: __SERIAL_DEVICE__
+      volumes:
+        - name: serial
+          hostPath:
+            path: __SERIAL_DEVICE__
