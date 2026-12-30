@@ -41,14 +41,14 @@
 
 ## MAVLink telemetry
 
-The `overlay` pod opens the Pixhawk UART directly with `pymavlink` (ArduPilot dialect, compatible with common messages). Messages used:
+The `overlay` pod opens the Pixhawk UART directly with `pymavlink` (common dialect). Messages used:
 
-- `HEARTBEAT`: flight mode (`custom_mode`, translated to a label with the `ARDUCOPTER_MODES` dictionary, displayed top center) and armed state (a `DISARMED` message is centered on screen while not armed)
+- `HEARTBEAT`: flight mode (PX4 `custom_mode` decoded into a label: main mode plus AUTO/POSCTL sub-mode, displayed top center) and armed state (a `DISARMED` message is centered on screen while not armed)
 - `GLOBAL_POSITION_INT`: altitude relative to takeoff (`relative_alt`, displayed top left as `ALT`) and vertical speed (`vz`, displayed bottom left as `AS`)
 - `VFR_HUD`: ground speed in m/s, displayed bottom right as `GS`
 - `SYS_STATUS`: remaining battery percentage, displayed top right as `BAT` (`-- %` until the first `SYS_STATUS` is received)
 
-Notes: `ALT` is relative to takeoff. The `DISARMED` message is shown by default until the first `HEARTBEAT` is received. For PX4, adapt `ARDUCOPTER_MODES` to the PX4 `custom_mode` numbering.
+Notes: `ALT` is relative to takeoff. The `DISARMED` message is shown by default until the first `HEARTBEAT` is received. The mode mapping follows PX4 `px4_custom_mode.h` (`main_mode` = bits 16-23, `sub_mode` = bits 24-31 of `custom_mode`); for ArduCopter, replace it with the ArduCopter `custom_mode` table.
 
 ## Environment variables
 

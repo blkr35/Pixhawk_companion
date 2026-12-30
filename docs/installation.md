@@ -104,7 +104,7 @@ An HLS render is also available on `http://<pi-ip>:8888/live_overlay`.
 - **Camera busy**: only one process can stream `/dev/video0`. Check that no other program (camera UI, another publisher instance) monopolizes it.
 - **Device missing in the pod**: after a reboot, the device may change (`/dev/video1`). Rerun `deploy.sh` or use a stable `/dev/v4l/by-id/...` path via `VIDEO_DEVICE`.
 - **Overlays stuck at zero**: wrong baudrate or TX/RX swapped; check with `sudo cat /dev/serial0` (binary MAVLink frames should scroll when the Pixhawk is powered on). If `ALT`/`AS` stay at zero while `GS` updates, the Pixhawk may not be sending `GLOBAL_POSITION_INT`.
-- **Flight mode shows UNKNOWN**: no `HEARTBEAT` received (baudrate or wiring), or a PX4 autopilot: in the latter case adapt `ARDUCOPTER_MODES` in `images/overlay/overlay.py` to the PX4 numbering.
+- **Flight mode shows UNKNOWN**: no `HEARTBEAT` received (baudrate or wiring). The mapping covers PX4 by default; for ArduCopter, replace it with the ArduCopter `custom_mode` table in `images/overlay/overlay.py`.
 - **`podman play kube`**: simplified alternative, without namespace or Service. K3s remains the reference runtime for supervision (auto-restart, rollback).
 
 ## Security

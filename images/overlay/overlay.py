@@ -20,30 +20,37 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 THICKNESS = 2
 MARGIN = 12
 
-ARDUCOPTER_MODES = {
-    0: "STABILIZE",
-    1: "ACRO",
-    2: "ALT_HOLD",
-    3: "AUTO",
-    4: "GUIDED",
-    5: "LOITER",
-    6: "RTL",
-    7: "CIRCLE",
-    9: "LAND",
-    11: "DRIFT",
-    13: "SPORT",
-    14: "FLIP",
-    15: "AUTOTUNE",
-    16: "POSHOLD",
-    17: "BRAKE",
-    18: "THROW",
-    19: "GUIDED_NOGPS",
-    20: "SMART_RTL",
-    21: "FLOWHOLD",
-    22: "FOLLOW",
-    23: "ZIGZAG",
-    24: "SYSTEMID",
-    25: "AUTOROTATE",
+PX4_MAIN_MODES = {
+    1: "MANUAL",
+    2: "ALTCTL",
+    3: "POSCTL",
+    4: "AUTO",
+    5: "ACRO",
+    6: "OFFBOARD",
+    7: "STABILIZED",
+    8: "RATTITUDE",
+    10: "TERMINATION",
+    11: "ALTITUDE_CRUISE",
+    12: "MANUAL_PARKING",
+}
+
+PX4_AUTO_SUB_MODES = {
+    1: "READY",
+    2: "TAKEOFF",
+    3: "LOITER",
+    4: "MISSION",
+    5: "RTL",
+    6: "LAND",
+    8: "FOLLOW_TARGET",
+    9: "PRECLAND",
+    10: "VTOL_TAKEOFF",
+    19: "GUIDED_COURSE",
+    20: "DESCEND",
+}
+
+PX4_POSCTL_SUB_MODES = {
+    1: "ORBIT",
+    2: "SLOW",
 }
 
 state = {
@@ -57,11 +64,26 @@ state = {
 lock = threading.Lock()
 
 
+def px4_mode_label(custom_mode):
+    main_mode = (custom_mode >> 16) & 0xFF
+    sub_mode = (custom_mode >> 24) & 0xFF
+    label = PX4_MAIN_MODES.get(main_mode, f"MAIN_{main_mode}")
+    if main_mode == 4:
+        sub_label = PX4_AUTO_SUB_MODES.get(sub_mode)
+        if sub_label:
+            return f"AUTO:{sub_label}"
+    elif main_mode == 3:
+        sub_label = PX4_POSCTL_SUB_MODES.get(sub_mode)
+        if sub_label:
+            return f"POSCTL:{sub_label}"
+    return label
+
+
 def mavlink_loop():
     while True:
         try:
             master = mavutil.mavlink_connection(
-                MAVLINK_DEVICE, baud=MAVLINK_BAUD, dialect="ardupilot"
+                MAVLINK_DEVICE, baud=MAVLINK_BAUD, dialect="common"
             )
             while True:
                 msg = master.recv_match(blocking=True, timeout=30)
@@ -72,9 +94,7 @@ def mavlink_loop():
                     if kind == "HEARTBEAT":
                         armed_flag = mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED
                         state["armed"] = bool(msg.base_mode & armed_flag)
-                        state["mode"] = ARDUCOPTER_MODES.get(
-                            msg.custom_mode, str(msg.custom_mode)
-                        )
+                        state["mode"] = px4_mode_label(msg.custom_mode)
                     elif kind == "GLOBAL_POSITION_INT":
                         state["alt"] = msg.relative_alt / 1000.0
                         state["vs"] = msg.vz / 100.0
