@@ -28,7 +28,7 @@
 |---|---|---|
 | `mediamtx` | `bluenviron/mediamtx:latest` | RTSP/RTMP/HLS server. The default configuration accepts publishing to any path (`live`, `live_overlay`). |
 | `camera-publisher` | `pixhawk-companion/camera-publisher` (Podman build) | Captures the UVC camera via V4L2 (`/dev/video0`), encodes H.264 (libx264) and publishes to MediaMTX over RTMP on path `live`. |
-| `overlay` | `pixhawk-companion/overlay` (Podman build) | Reads the `live` RTSP stream, reads Pixhawk MAVLink on the UART, draws flight information with OpenCV, re-encodes and republishes on `live_overlay`. |
+| `overlay` | `pixhawk-companion/overlay` (Podman build) | Reads the `live` RTSP stream, reads Pixhawk MAVLink on the UART, draws the flight overlay with OpenCV (ALT top left, BAT % top right, AS bottom left, GS bottom right), re-encodes and republishes on `live_overlay`. |
 
 ## Technical choices
 
@@ -43,13 +43,11 @@
 
 The `overlay` pod opens the Pixhawk UART directly with `pymavlink` (ArduPilot dialect, compatible with common messages). Messages used:
 
-- `HEARTBEAT`: flight mode, armed/disarmed
-- `GLOBAL_POSITION_INT`: latitude, longitude, altitude, relative altitude, heading
-- `VFR_HUD`: ground speed
-- `SYS_STATUS`: remaining battery, voltage
-- `GPS_RAW_INT`: GPS fix, visible satellites
+- `GLOBAL_POSITION_INT`: altitude in meters (`alt`, displayed top left as `ALT`) and vertical speed (`vz`, displayed bottom left as `AS`)
+- `VFR_HUD`: ground speed in m/s, displayed bottom right as `GS`
+- `SYS_STATUS`: remaining battery percentage, displayed top right as `BAT` (`-- %` until the first `SYS_STATUS` is received)
 
-The provided flight-mode mapping is for **ArduCopter**. For PX4, adapt `ARDUCOPTER_MODES` in `images/overlay/overlay.py` (HEARTBEAT `custom_mode` values follow the PX4 numbering).
+Note: `ALT` is the altitude from `GLOBAL_POSITION_INT` (MSL). To display altitude relative to takeoff instead, use `relative_alt` in `images/overlay/overlay.py`.
 
 ## Environment variables
 

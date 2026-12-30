@@ -97,14 +97,13 @@ An HLS render is also available on `http://<pi-ip>:8888/live_overlay`.
 - **Resolution / fps / bitrate**: `WIDTH`, `HEIGHT`, `FPS`, `BITRATE` variables in `k8s/20-camera-publisher.yaml` and `k8s/30-overlay.yaml` (both pods must use the same format). The USB 2.0 camera limits bandwidth: 1280x720 at 30 fps is a safe starting point.
 - **Camera format**: if ffmpeg complains about the V4L2 format, add `-input_format mjpeg` (or `yuyv422`) in `images/camera-publisher/publish.sh` depending on camera capabilities (`v4l2-ctl --list-formats-ext -d /dev/video0`).
 - **MAVLink baudrate**: `MAVLINK_BAUD` variable in `k8s/30-overlay.yaml`. `57600` is the ArduPilot default; try `115200` if telemetry is unreadable (Pixhawk parameter, e.g. `SERIAL2_BAUD` on ArduPilot).
-- **PX4 flight modes**: adapt the `ARDUCOPTER_MODES` dictionary in `images/overlay/overlay.py`, then rebuild the images.
 
 ## Troubleshooting
 
 - **ImagePullBackOff on `pixhawk-companion/*` images**: rerun `./scripts/build-images.sh` to reimport images into K3s.
 - **Camera busy**: only one process can stream `/dev/video0`. Check that no other program (camera UI, another publisher instance) monopolizes it.
 - **Device missing in the pod**: after a reboot, the device may change (`/dev/video1`). Rerun `deploy.sh` or use a stable `/dev/v4l/by-id/...` path via `VIDEO_DEVICE`.
-- **Overlays at zero / mode UNKNOWN**: wrong baudrate or TX/RX swapped; check with `sudo cat /dev/serial0` (binary MAVLink frames should scroll when the Pixhawk is powered on).
+- **Overlays stuck at zero**: wrong baudrate or TX/RX swapped; check with `sudo cat /dev/serial0` (binary MAVLink frames should scroll when the Pixhawk is powered on). If `ALT`/`AS` stay at zero while `GS` updates, the Pixhawk may not be sending `GLOBAL_POSITION_INT`.
 - **`podman play kube`**: simplified alternative, without namespace or Service. K3s remains the reference runtime for supervision (auto-restart, rollback).
 
 ## Security
