@@ -18,7 +18,7 @@ if command -v k3s >/dev/null 2>&1; then
     pixhawk-companion/overlay:latest
   sudo k3s ctr images import "${ARCHIVE}"
   rm -f "${ARCHIVE}"
-  echo "Images importées dans le containerd de K3s."
+  echo "Images imported into the K3s containerd."
 else
-  echo "k3s introuvable : images construites avec Podman, import K3s ignoré."
+  echo "k3s not found: images built with Podman, K3s import skipped."
 fi

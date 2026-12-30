@@ -1,37 +1,37 @@
-# Installation sur Raspberry Pi OS
+# Installation on Raspberry Pi OS
 
-Guide complet pour installer la stack sur un Raspberry Pi 4 sous Raspberry Pi OS (64 bits recommandé, Bookworm ou plus récent).
+Complete guide to installing the stack on a Raspberry Pi 4 running Raspberry Pi OS (64-bit recommended, Bookworm or newer).
 
-## Prérequis matériel et câblage
+## Hardware and wiring prerequisites
 
-- Raspberry Pi 4, caméra Innomaker USB UVC (IMX662) branchée en USB.
-- Pixhawk 2.4.8 relié à l'UART du Pi :
-  - TX du Pixhawk → RX du Pi (GPIO15, pin 10)
-  - RX du Pixhawk → TX du Pi (GPIO14, pin 8)
-  - GND du Pixhawk → GND du Pi (pin 6 ou 9)
-  - Les niveaux sont en 3,3 V sur le Pi : ne pas relier directement du 5 V.
+- Raspberry Pi 4, Innomaker USB UVC camera (IMX662) connected over USB.
+- Pixhawk 2.4.8 wired to the Pi UART:
+  - Pixhawk TX → Pi RX (GPIO15, pin 10)
+  - Pixhawk RX → Pi TX (GPIO14, pin 8)
+  - Pixhawk GND → Pi GND (pin 6 or 9)
+  - Logic levels are 3.3 V on the Pi: do not wire 5 V directly.
 
-## 1. Préparer Raspberry Pi OS (UART série)
+## 1. Prepare Raspberry Pi OS (serial UART)
 
-L'UART doit être activée et la console série désactivée pour laisser la place au MAVLink :
+The UART must be enabled and the serial console disabled to leave room for MAVLink:
 
 ```bash
 sudo ./scripts/prepare-raspberry-pi-os.sh
 sudo reboot
 ```
 
-Le script sauvegarde `config.txt` et `cmdline.txt` (suffixe `.bak`), active `enable_uart=1`, retire la console série et désactive les getty série.
+The script backs up `config.txt` and `cmdline.txt` (`.bak` suffix), enables `enable_uart=1`, removes the serial console and disables serial getty.
 
-Après redémarrage, vérifiez les devices :
+After reboot, check the devices:
 
 ```bash
-readlink -f /dev/serial0    # device UART réel (ttyAMA0 ou ttyS0 selon le mapping Bluetooth)
-ls -l /dev/video0           # caméra UVC
+readlink -f /dev/serial0    # real UART device (ttyAMA0 or ttyS0 depending on Bluetooth mapping)
+ls -l /dev/video0           # UVC camera
 ```
 
-Si `/dev/serial0` n'existe pas, vérifiez le câblage et le `config.txt`. Notez le résultat de `readlink` : `deploy.sh` l'utilisera automatiquement, ou vous pouvez forcer avec la variable `SERIAL_DEVICE`.
+If `/dev/serial0` does not exist, check the wiring and `config.txt`. Note the `readlink` output: `deploy.sh` uses it automatically, or you can force it with the `SERIAL_DEVICE` variable.
 
-## 2. Installer les dépendances et K3s
+## 2. Install dependencies and K3s
 
 ```bash
 sudo apt-get update
@@ -39,74 +39,74 @@ sudo apt-get install -y podman curl ffmpeg
 ./scripts/install-k3s.sh
 ```
 
-Vérification :
+Check:
 
 ```bash
 sudo k3s kubectl get nodes
 ```
 
-## 3. Construire les images avec Podman
+## 3. Build images with Podman
 
 ```bash
 ./scripts/build-images.sh
 ```
 
-Le script construit les images ARM64 `pixhawk-companion/camera-publisher` et `pixhawk-companion/overlay`, puis les importe dans le containerd de K3s. Sans K3s installé, les images restent simplement disponibles localement pour `podman play kube`.
+The script builds the ARM64 images `pixhawk-companion/camera-publisher` and `pixhawk-companion/overlay`, then imports them into the K3s containerd. Without K3s installed, the images remain available locally for `podman play kube`.
 
-## 4. Déployer la stack
+## 4. Deploy the stack
 
-Avec K3s (runtime principal) :
+With K3s (primary runtime):
 
 ```bash
 ./scripts/deploy.sh
 ```
 
-Ou sans K3s, directement avec Podman :
+Or without K3s, directly with Podman:
 
 ```bash
 ./scripts/deploy.sh --podman
 ```
 
-`deploy.sh` résout les devices réels (`/dev/video0`, `/dev/serial0`), remplace les placeholders `__VIDEO_DEVICE__` et `__SERIAL_DEVICE__` des manifests, puis applique le tout. Variables forçables : `VIDEO_DEVICE`, `SERIAL_DEVICE`.
+`deploy.sh` resolves the real devices (`/dev/video0`, `/dev/serial0`), replaces the `__VIDEO_DEVICE__` and `__SERIAL_DEVICE__` placeholders in the manifests, then applies everything. Forceable variables: `VIDEO_DEVICE`, `SERIAL_DEVICE`.
 
-Suivi des pods K3s :
+Follow K3s pods:
 
 ```bash
 sudo k3s kubectl -n drone get pods -w
 ```
 
-## 5. Tester les flux
+## 5. Test the streams
 
-En local sur le Pi :
+Locally on the Pi:
 
 ```bash
-ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/live           # vidéo brute
-ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/live_overlay   # vidéo avec overlays
+ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/live           # raw video
+ffplay -rtsp_transport tcp rtsp://127.0.0.1:8554/live_overlay   # video with overlays
 ```
 
-Depuis un autre poste (VLC, ffplay, ou lecteur RTSP) :
+From another machine (VLC, ffplay, or any RTSP player):
 
 ```
-rtsp://<ip-du-pi>:8554/live_overlay
+rtsp://<pi-ip>:8554/live_overlay
 ```
 
-Un rendu HLS est aussi disponible sur `http://<ip-du-pi>:8888/live_overlay`.
+An HLS render is also available on `http://<pi-ip>:8888/live_overlay`.
 
-## 6. Réglages courants
+## 6. Common settings
 
-- **Résolution / fps / bitrate** : variables `WIDTH`, `HEIGHT`, `FPS`, `BITRATE` dans `k8s/20-camera-publisher.yaml` et `k8s/30-overlay.yaml` (les deux pods doivent utiliser le même format). La caméra USB 2.0 limite le débit : 1280x720 à 30 fps est un point de départ sûr.
-- **Format caméra** : si ffmpeg se plaint du format V4L2, ajouter `-input_format mjpeg` (ou `yuyv422`) dans `images/camera-publisher/publish.sh` selon les capacités de la caméra (`v4l2-ctl --list-formats-ext -d /dev/video0`).
-- **Baudrate MAVLink** : variable `MAVLINK_BAUD` dans `k8s/30-overlay.yaml`. `57600` est le défaut ArduPilot ; essayez `115200` si la télémétrie est illisible (paramètre du Pixhawk, ex. `SERIAL2_BAUD` sous ArduPilot).
-- **Modes de vol PX4** : adapter le dictionnaire `ARDUCOPTER_MODES` dans `images/overlay/overlay.py`, puis reconstruire les images.
+- **Resolution / fps / bitrate**: `WIDTH`, `HEIGHT`, `FPS`, `BITRATE` variables in `k8s/20-camera-publisher.yaml` and `k8s/30-overlay.yaml` (both pods must use the same format). The USB 2.0 camera limits bandwidth: 1280x720 at 30 fps is a safe starting point.
+- **Camera format**: if ffmpeg complains about the V4L2 format, add `-input_format mjpeg` (or `yuyv422`) in `images/camera-publisher/publish.sh` depending on camera capabilities (`v4l2-ctl --list-formats-ext -d /dev/video0`).
+- **MAVLink baudrate**: `MAVLINK_BAUD` variable in `k8s/30-overlay.yaml`. `57600` is the ArduPilot default; try `115200` if telemetry is unreadable (Pixhawk parameter, e.g. `SERIAL2_BAUD` on ArduPilot).
+- **PX4 flight modes**: adapt the `ARDUCOPTER_MODES` dictionary in `images/overlay/overlay.py`, then rebuild the images.
 
-## Dépannage
+## Troubleshooting
 
-- **ImagePullBackOff sur les images `pixhawk-companion/*`** : relancer `./scripts/build-images.sh` pour réimporter les images dans K3s.
-- **La caméra est occupée** : un seul processus peut streamer `/dev/video0`. Vérifiez qu'aucun autre programme (mode UI de la caméra, autre instance du publisher) ne la monopolise.
-- **Device introuvable dans le pod** : après un redémarrage, le device peut changer (`/dev/video1`). Relancez `deploy.sh` ou utilisez un chemin stable `/dev/v4l/by-id/...` via `VIDEO_DEVICE`.
-- **Overlays à zéro / mode UNKNOWN** : baudrate incorrect ou TX/RX inversés ; vérifier avec `sudo cat /dev/serial0` (des trames MAVLink binaires doivent défiler lorsque le Pixhawk est allumé).
-- **`podman play kube`** : alternative simplifiée, sans namespace ni Service. K3s reste le runtime de référence pour la supervision (redémarrage auto, rollback).
+- **ImagePullBackOff on `pixhawk-companion/*` images**: rerun `./scripts/build-images.sh` to reimport images into K3s.
+- **Camera busy**: only one process can stream `/dev/video0`. Check that no other program (camera UI, another publisher instance) monopolizes it.
+- **Device missing in the pod**: after a reboot, the device may change (`/dev/video1`). Rerun `deploy.sh` or use a stable `/dev/v4l/by-id/...` path via `VIDEO_DEVICE`.
+- **Overlays at zero / mode UNKNOWN**: wrong baudrate or TX/RX swapped; check with `sudo cat /dev/serial0` (binary MAVLink frames should scroll when the Pixhawk is powered on).
+- **`podman play kube`**: simplified alternative, without namespace or Service. K3s remains the reference runtime for supervision (auto-restart, rollback).
 
-## Sécurité
+## Security
 
-Les pods `camera-publisher` et `overlay` sont `privileged` et montent des devices de l'hôte. Réservez ce cluster à cet usage companion ; ne pas y déployer de charges tierces sans durcissement (runtime non privilégié, devices ciblés via cgroup).
+The `camera-publisher` and `overlay` pods are `privileged` and mount host devices. Reserve this cluster for this companion usage; do not deploy third-party workloads on it without hardening (non-privileged runtime, targeted devices via cgroup).

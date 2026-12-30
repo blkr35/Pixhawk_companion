@@ -1,65 +1,65 @@
 # Architecture
 
-## Vue d'ensemble
+## Overview
 
 ```
-┌────────────────────── Raspberry Pi 4 (Raspberry Pi OS 64 bits) ──────────────────────┐
+┌────────────────────── Raspberry Pi 4 (Raspberry Pi OS 64-bit) ──────────────────────┐
 │                                                                                       │
-│  Caméra USB UVC (IMX662)          Pixhawk 2.4.8 (UART GPIO14/15, MAVLink)            │
+│  USB UVC camera (IMX662)          Pixhawk 2.4.8 (UART GPIO14/15, MAVLink)            │
 │        │ /dev/video0                            │ /dev/serial0 → ttyAMA0/ttyS0       │
 │        ▼                                        ▼                                     │
 │  ┌─────────────────┐   RTMP   ┌────────────┐   RTSP   ┌──────────────────────────┐   │
 │  │ camera-publisher│ ───────▶ │ MediaMTX   │ ───────▶ │ overlay                  │   │
 │  │ (ffmpeg, V4L2)  │  :1935   │ (:8554 RTSP│          │ OpenCV + pymavlink       │   │
-│  │                 │          │  :1935 RTMP)│          │  décodage RTSP           │   │
-│  └─────────────────┘          └────────────┘          │  fusion MAVLink          │   │
-│                                     │                 │  encodage H.264          │   │
+│  │                 │          │  :1935 RTMP)│          │  RTSP decoding           │   │
+│  └─────────────────┘          └────────────┘          │  MAVLink fusion          │   │
+│                                     │                 │  H.264 re-encoding       │   │
 │                                     │ RTMP :1935      └──────────────────────────┘   │
-│                                     └──────────────▶ flux live_overlay                │
+│                                     └──────────────▶ live_overlay stream              │
 │                                                                                       │
-│  Sorties : rtsp://<ip-pi>:8554/live (brut) · rtsp://<ip-pi>:8554/live_overlay         │
-│            http://<ip-pi>:8888/live_overlay (HLS)                                     │
+│  Outputs: rtsp://<pi-ip>:8554/live (raw) · rtsp://<pi-ip>:8554/live_overlay           │
+│           http://<pi-ip>:8888/live_overlay (HLS)                                      │
 └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Rôles des composants
+## Component roles
 
-| Composant | Image | Rôle |
+| Component | Image | Role |
 |---|---|---|
-| `mediamtx` | `bluenviron/mediamtx:latest` | Serveur RTSP/RTMP/HLS. La configuration par défaut accepte de publier n'importe quel chemin (`live`, `live_overlay`). |
-| `camera-publisher` | `pixhawk-companion/camera-publisher` (build Podman) | Capture la caméra UVC via V4L2 (`/dev/video0`), encode en H.264 (libx264) et publie vers MediaMTX en RTMP sur le chemin `live`. |
-| `overlay` | `pixhawk-companion/overlay` (build Podman) | Lit le flux RTSP `live`, lit le MAVLink du Pixhawk sur l'UART, dessine les informations de vol avec OpenCV, ré-encode et republie sur `live_overlay`. |
+| `mediamtx` | `bluenviron/mediamtx:latest` | RTSP/RTMP/HLS server. The default configuration accepts publishing to any path (`live`, `live_overlay`). |
+| `camera-publisher` | `pixhawk-companion/camera-publisher` (Podman build) | Captures the UVC camera via V4L2 (`/dev/video0`), encodes H.264 (libx264) and publishes to MediaMTX over RTMP on path `live`. |
+| `overlay` | `pixhawk-companion/overlay` (Podman build) | Reads the `live` RTSP stream, reads Pixhawk MAVLink on the UART, draws flight information with OpenCV, re-encodes and republishes on `live_overlay`. |
 
-## Choix techniques
+## Technical choices
 
-- **K3s + Podman** : K3s utilise nativement containerd comme runtime (Podman n'expose pas de CRI). Podman intervene à deux niveaux :
-  1. construction des images OCI ARM64 (`podman build`, script `build-images.sh`), importées ensuite dans containerd via `k3s ctr images import` ;
-  2. exécution alternative des mêmes manifests sans K3s via `podman play kube` (`deploy.sh --podman`).
-- **hostNetwork** : les trois workloads partagent le réseau de la machine. Les flux locaux transitent en `127.0.0.1` (RTMP :1935, RTSP :8554), ce qui simplifie le déploiement et rend les manifests compatibles avec `podman play kube` (pas de Service ni de DNS Kubernetes requis). Les flux sont exposés externally via les ports de la machine.
-- **Pods privilégiés + hostPath** : l'accès aux périphériques `/dev/video0` et à l'UART du Pixhawk nécessite les devices de l'hôte. Les manifests montent le device exact dans le pod et utilisent `privileged: true`. Acceptable pour un companion embarqué dédié ; à durcir si le cluster héberge d'autres charges.
-- **Pas de ConfigMap ni de Service** : volontairement, pour rester compatible `podman play kube`.
+- **K3s + Podman**: K3s natively uses containerd as runtime (Podman does not expose a CRI). Podman acts at two levels:
+  1. building ARM64 OCI images (`podman build`, `build-images.sh` script), then imported into containerd via `k3s ctr images import`;
+  2. alternative execution of the same manifests without K3s via `podman play kube` (`deploy.sh --podman`).
+- **hostNetwork**: the three workloads share the machine network. Local flows transit over `127.0.0.1` (RTMP :1935, RTSP :8554), which simplifies deployment and makes the manifests compatible with `podman play kube` (no Kubernetes Service or DNS required). Streams are exposed externally through the machine ports.
+- **Privileged pods + hostPath**: accessing `/dev/video0` and the Pixhawk UART devices requires host devices. The manifests mount the exact device into the pod and use `privileged: true`. Acceptable for a dedicated embedded companion; to be hardened if the cluster hosts other workloads.
+- **No ConfigMap or Service**: intentionally, to remain compatible with `podman play kube`.
 
-## Télémetrie MAVLink
+## MAVLink telemetry
 
-Le pod `overlay` ouvre l'UART du Pixhawk directement avec `pymavlink` (dialecte ArduPilot, compatible messages common). Messages exploités :
+The `overlay` pod opens the Pixhawk UART directly with `pymavlink` (ArduPilot dialect, compatible with common messages). Messages used:
 
-- `HEARTBEAT` : mode de vol, armé/désarmé
-- `GLOBAL_POSITION_INT` : latitude, longitude, altitude, altitude relative, cap
-- `VFR_HUD` : vitesse sol
-- `SYS_STATUS` : battery restante, tension
-- `GPS_RAW_INT` : fix GPS, satellites visibles
+- `HEARTBEAT`: flight mode, armed/disarmed
+- `GLOBAL_POSITION_INT`: latitude, longitude, altitude, relative altitude, heading
+- `VFR_HUD`: ground speed
+- `SYS_STATUS`: remaining battery, voltage
+- `GPS_RAW_INT`: GPS fix, visible satellites
 
-Le mapping des modes de vol fourni est celui d'**ArduCopter**. Pour PX4, adapter `ARDUCOPTER_MODES` dans `images/overlay/overlay.py` (les `custom_mode` de HEARTBEAT suivent la numérotation PX4).
+The provided flight-mode mapping is for **ArduCopter**. For PX4, adapt `ARDUCOPTER_MODES` in `images/overlay/overlay.py` (HEARTBEAT `custom_mode` values follow the PX4 numbering).
 
-## Variables d'environnement
+## Environment variables
 
-| Pod | Variable | Défaut | Description |
+| Pod | Variable | Default | Description |
 |---|---|---|---|
-| camera-publisher | `CAMERA_DEVICE` | `/dev/video0` (résolu par deploy.sh) | Device V4L2 |
-| camera-publisher | `RTMP_URL` | `rtmp://127.0.0.1:1935/live` | Publication MediaMTX |
-| camera-publisher | `WIDTH`/`HEIGHT`/`FPS`/`BITRATE` | `1280`/`720`/`30`/`2000k` | Format d'encodage |
-| overlay | `MAVLINK_DEVICE` | `/dev/serial0` résolu | Device UART |
-| overlay | `MAVLINK_BAUD` | `57600` | Baudrate télémétrie Pixhawk |
-| overlay | `RTSP_URL` | `rtsp://127.0.0.1:8554/live` | Flux source |
-| overlay | `RTMP_OUT` | `rtmp://127.0.0.1:1935/live_overlay` | Flux overlay |
-| overlay | `WIDTH`/`HEIGHT`/`FPS`/`BITRATE` | idem publisher | Doivent correspondre au flux source |
+| camera-publisher | `CAMERA_DEVICE` | `/dev/video0` (resolved by deploy.sh) | V4L2 device |
+| camera-publisher | `RTMP_URL` | `rtmp://127.0.0.1:1935/live` | MediaMTX publication |
+| camera-publisher | `WIDTH`/`HEIGHT`/`FPS`/`BITRATE` | `1280`/`720`/`30`/`2000k` | Encoding format |
+| overlay | `MAVLINK_DEVICE` | `/dev/serial0` resolved | UART device |
+| overlay | `MAVLINK_BAUD` | `57600` | Pixhawk telemetry baudrate |
+| overlay | `RTSP_URL` | `rtsp://127.0.0.1:8554/live` | Source stream |
+| overlay | `RTMP_OUT` | `rtmp://127.0.0.1:1935/live_overlay` | Overlay stream |
+| overlay | `WIDTH`/`HEIGHT`/`FPS`/`BITRATE` | same as publisher | Must match the source stream |

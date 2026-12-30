@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
-  echo "À exécuter avec sudo." >&2
+  echo "Must be run with sudo." >&2
   exit 1
 fi
 
@@ -29,6 +29,6 @@ if [[ -n "${SUDO_USER:-}" ]]; then
   usermod -aG dialout "${SUDO_USER}"
 fi
 
-echo "UART activée (enable_uart=1), console série désactivée."
-echo "Sauvegardes : ${CONFIG_TXT}.bak et ${CMDLINE_TXT}.bak"
-echo "Redémarrez le Raspberry Pi pour appliquer la configuration."
+echo "UART enabled (enable_uart=1), serial console disabled."
+echo "Backups: ${CONFIG_TXT}.bak and ${CMDLINE_TXT}.bak"
+echo "Reboot the Raspberry Pi to apply the configuration."

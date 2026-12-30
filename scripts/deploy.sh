@@ -31,6 +31,6 @@ else
     "${RENDERED}/30-overlay.yaml"
 fi
 
-echo "Flux RTSP brut       : rtsp://<ip-du-pi>:8554/live"
-echo "Flux RTSP overlay    : rtsp://<ip-du-pi>:8554/live_overlay"
-echo "Page HLS MediaMTX    : http://<ip-du-pi>:8888/live_overlay"
+echo "Raw RTSP stream   : rtsp://<pi-ip>:8554/live"
+echo "Overlay RTSP stream: rtsp://<pi-ip>:8554/live_overlay"
+echo "MediaMTX HLS page : http://<pi-ip>:8888/live_overlay"

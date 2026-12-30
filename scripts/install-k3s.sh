@@ -3,7 +3,7 @@ set -euo pipefail
 
 for cmd in podman curl; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
-    echo "Installation de ${cmd}..."
+    echo "Installing ${cmd}..."
     sudo apt-get update
     sudo apt-get install -y "${cmd}"
   fi
@@ -14,4 +14,4 @@ if ! command -v k3s >/dev/null 2>&1; then
 fi
 
 sudo k3s kubectl get nodes
-echo "kubeconfig K3s : /etc/rancher/k3s/k3s.yaml"
+echo "K3s kubeconfig: /etc/rancher/k3s/k3s.yaml"
